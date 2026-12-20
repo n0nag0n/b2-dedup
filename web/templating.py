@@ -14,12 +14,12 @@ templates = Jinja2Templates(directory=str(WEB_DIR / "templates"))
 # Query string on /static CSS and JS. Bump the entry when that file changes
 # so browsers fetch it without a manual cache clear.
 ASSET_VERSIONS = {
-    "app.css": "7",
+    "app.css": "8",
     "alpine.min.js": "1",
     "theme.js": "1",
     "selection.js": "1",
     "scratch.js": "5",
-    "camera.js": "5",
+    "camera.js": "6",
 }
 templates.env.globals["asset_v"] = ASSET_VERSIONS
 

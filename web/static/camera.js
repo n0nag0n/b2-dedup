@@ -1121,7 +1121,18 @@
     });
     keepBtn.addEventListener("click", function () { keepShot(false); });
     fullFrameBtn.addEventListener("click", function () { keepShot(true); });
-    doneBtn.addEventListener("click", finishAlbum);
+    // A delayed click from Keep can land on Done after the review toolbar
+    // swaps away and finish the album. Honor Done only after a real press.
+    let donePressAt = 0;
+    doneBtn.addEventListener("pointerdown", function () {
+        donePressAt = Date.now();
+    });
+    doneBtn.addEventListener("click", function (ev) {
+        const pressed = Date.now() - donePressAt < 1000;
+        donePressAt = 0;
+        if (!pressed && ev.detail !== 0) return;
+        finishAlbum();
+    });
     if (libraryInput) {
         libraryInput.addEventListener("change", function () {
             const files = Array.prototype.slice.call(libraryInput.files || []);
