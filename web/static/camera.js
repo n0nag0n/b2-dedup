@@ -140,6 +140,11 @@
         const x0 = (sw - gw) / 2 / sw;
         const y0 = (sh - gh) / 2 / sh;
         GUIDE = { x0: x0, y0: y0, x1: x0 + gw / sw, y1: y0 + gh / sh };
+        // CSS centers the frame with translate(-50%, -50%). Once this
+        // layout sets the real top-left, that transform would shove it
+        // into the corner of the viewfinder.
+        guide.style.transform = "none";
+        guide.style.aspectRatio = "auto";
         guide.style.left = (x0 * 100) + "%";
         guide.style.top = (y0 * 100) + "%";
         guide.style.width = ((GUIDE.x1 - x0) * 100) + "%";
@@ -863,6 +868,10 @@
     window.addEventListener("pagehide", stopCamera);
     window.addEventListener("resize", syncCaptureFit);
     if (window.visualViewport) window.visualViewport.addEventListener("resize", syncCaptureFit);
+    if (video) video.addEventListener("loadedmetadata", syncCaptureFit);
+    if (stage && window.ResizeObserver) {
+        new ResizeObserver(syncCaptureFit).observe(stage);
+    }
 
     if (httpsLink) httpsLink.href = httpsUrl;
     if (!window.isSecureContext && httpWarn) httpWarn.hidden = false;

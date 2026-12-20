@@ -1115,6 +1115,7 @@ button, a.button, span.button, .search button {
     .scratch-drive-pick button { width: 100%; }
     .scratch-add button,
     .scratch-drive-pick button { min-height: var(--tap); }
+    .camera-album-actions .button { width: 100%; }
     .actions .button,
     .actions button,
     .actions a.button {
@@ -1345,6 +1346,33 @@ body.picking .wrap {
 }
 
 .camera-start { margin: 1rem 0 1.5rem; }
+.camera-album-list {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 1rem;
+    display: grid;
+    gap: 0.75rem;
+}
+.camera-album {
+    display: grid;
+    gap: 0.65rem;
+    padding: 0.85rem 1rem;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+}
+.camera-album-name {
+    margin: 0;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+.camera-album-info .muted { margin: 0.2rem 0 0; }
+.camera-album-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+.camera-album-actions .button { text-align: center; }
 
 body.camera-session {
     margin: 0;

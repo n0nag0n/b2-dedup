@@ -99,6 +99,36 @@ def test_camera_page_lists_start_form(tmp_path, monkeypatch):
     assert "Camera" in get_scratch_drives()
 
 
+def test_camera_page_labels_existing_album_actions(tmp_path, monkeypatch):
+    _isolate(tmp_path, monkeypatch)
+    from core.db import connect
+    from core.ingest import insert_file_record
+
+    conn = connect()
+    try:
+        cur = conn.cursor()
+        insert_file_record(
+            cur, "a" * 64, 1024, CAMERA_DRIVE_NAME, "Test photo/0001.jpg",
+            f"{CAMERA_DRIVE_NAME}/Test photo/0001.jpg", 1,
+            {"mtime": "2026-01-01T00:00:00", "ctime": None, "atime": None,
+             "mime_type": "image/jpeg", "file_type": "Image"},
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    client = TestClient(app)
+    page = client.get("/camera")
+    assert page.status_code == 200
+    assert "Test photo" in page.text
+    assert "Take more photos" in page.text
+    assert "View photos" in page.text
+    assert "Next photo is page 0002." in page.text
+    assert 'href="/camera/session?album=Test%20photo"' in page.text
+    assert "drive=Camera" in page.text
+    assert "path=Test%20photo" in page.text
+
+
 def test_camera_session_requires_album(tmp_path, monkeypatch):
     _isolate(tmp_path, monkeypatch)
     client = TestClient(app)

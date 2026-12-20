@@ -35,13 +35,17 @@
 <section>
     <h2 class="section-title">Albums already in {{ camera_drive }}</h2>
     {% if albums %}
-    <ul class="folder-list">
+    <ul class="camera-album-list">
         {% for album in albums %}
-        <li>
-            <a href="/camera/session?album={{ album.name | urlencode }}">{{ album.name }}</a>
-            <span class="muted">next page {{ "%04d"|format(album.next_page) }}</span>
-            ·
-            <a href="/search?drive={{ camera_drive | urlencode }}&amp;path={{ album.path | urlencode }}">Open in Search</a>
+        <li class="camera-album">
+            <div class="camera-album-info">
+                <p class="camera-album-name">{{ album.name }}</p>
+                <p class="muted">Next photo is page {{ "%04d"|format(album.next_page) }}.</p>
+            </div>
+            <div class="camera-album-actions">
+                <a class="button" href="/camera/session?album={{ album.name | urlencode }}">Take more photos</a>
+                <a class="button secondary" href="/search?drive={{ camera_drive | urlencode }}&amp;path={{ album.path | urlencode }}">View photos</a>
+            </div>
         </li>
         {% endfor %}
     </ul>
