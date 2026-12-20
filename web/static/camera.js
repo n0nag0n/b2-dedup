@@ -62,6 +62,7 @@
     let capturing = false;
     let startingCamera = false;
     let recoveringLive = false;
+    let captureSnap = null;
     const uploadQueue = [];
     let uploadsActive = 0;
     const thumbUrls = [];
@@ -133,11 +134,28 @@
         ];
     }
 
-    function guideCornersFromView() {
-        if (!guide || guide.classList.contains("capture-hidden")) return guideCorners();
+    function snapshotCaptureView() {
         const view = video.getBoundingClientRect();
-        const box = guide.getBoundingClientRect();
-        if (view.width < 2 || view.height < 2 || box.width < 2 || box.height < 2) {
+        const guideBox = (guide && !guide.classList.contains("capture-hidden"))
+            ? guide.getBoundingClientRect()
+            : null;
+        return {
+            view: { left: view.left, top: view.top, width: view.width, height: view.height },
+            guide: guideBox ? {
+                left: guideBox.left,
+                top: guideBox.top,
+                right: guideBox.right,
+                bottom: guideBox.bottom,
+            } : null,
+        };
+    }
+
+    function guideCornersFromView(snap) {
+        const view = snap && snap.view ? snap.view : video.getBoundingClientRect();
+        const box = snap && snap.guide ? snap.guide : (
+            guide && !guide.classList.contains("capture-hidden") ? guide.getBoundingClientRect() : null
+        );
+        if (!box || view.width < 2 || view.height < 2 || (box.right - box.left) < 2 || (box.bottom - box.top) < 2) {
             return guideCorners();
         }
         const x0 = clampFrac((box.left - view.left) / view.width, 0.01, 0.99);
@@ -228,8 +246,8 @@
         syncGuideLayout();
     }
 
-    function viewAspect() {
-        const rect = video.getBoundingClientRect();
+    function viewAspect(snap) {
+        const rect = snap && snap.view ? snap.view : video.getBoundingClientRect();
         if (rect.width > 1 && rect.height > 1) return rect.width / rect.height;
         const w = stage ? stage.clientWidth : 0;
         const h = stage ? stage.clientHeight : 0;
@@ -237,10 +255,10 @@
         return screenIsPortrait() ? 3 / 4 : 4 / 3;
     }
 
-    function coverSourceRect() {
+    function coverSourceRect(snap) {
         const vw = video.videoWidth;
         const vh = video.videoHeight;
-        const aspect = viewAspect();
+        const aspect = viewAspect(snap);
         const videoAspect = vw / vh;
         let sx = 0;
         let sy = 0;
@@ -262,8 +280,8 @@
         return { sx: sx, sy: sy, sw: sw, sh: sh };
     }
 
-    function captureOrientedFrame() {
-        const src = coverSourceRect();
+    function captureOrientedFrame(snap) {
+        const src = coverSourceRect(snap);
         const canvas = document.createElement("canvas");
         canvas.width = src.sw;
         canvas.height = src.sh;
@@ -332,10 +350,12 @@
     async function ensureLivePicture(forceReattach) {
         resumeLiveVideo();
         if (startingCamera || recoveringLive || !stream) return;
+        const stuck = forceReattach || video.paused || video.readyState < 2 || !video.videoWidth;
+        if (!stuck) return;
         recoveringLive = true;
         try {
-            const stuck = forceReattach || video.paused || video.readyState < 2 || !video.videoWidth;
-            if (!stuck) return;
+            // Reattaching the stream can make a phone camera renegotiate and
+            // zoom the preview, so only do it when the picture is actually stuck.
             video.srcObject = null;
             video.srcObject = stream;
             try { await video.play(); } catch (err) {}
@@ -353,6 +373,10 @@
             reviewUrl = "";
         }
         reviewImg.removeAttribute("src");
+        reviewImg.style.left = "";
+        reviewImg.style.top = "";
+        reviewImg.style.width = "";
+        reviewImg.style.height = "";
     }
 
     function showLive() {
@@ -362,7 +386,7 @@
         if (stream) video.classList.remove("capture-hidden");
         showGuideIfLive();
         syncCaptureFit();
-        ensureLivePicture(true);
+        ensureLivePicture(false);
     }
 
     function showReview() {
@@ -391,6 +415,15 @@
             width: dw,
             height: dh,
         };
+        // Size the photo to the same rectangle as the crop handles. Leaving the
+        // image stretched over the stage lets object-fit zoom the picture while
+        // the box stays put.
+        reviewImg.style.left = reviewBox.left + "px";
+        reviewImg.style.top = reviewBox.top + "px";
+        reviewImg.style.width = reviewBox.width + "px";
+        reviewImg.style.height = reviewBox.height + "px";
+        reviewImg.style.right = "auto";
+        reviewImg.style.bottom = "auto";
         syncCornersUi();
     }
 
@@ -821,7 +854,7 @@
     async function showCapturedCanvas(canvas, fromViewfinder) {
         rawCanvas = canvas;
         let nextCorners = fullCorners();
-        if (fromViewfinder && guideEnabled) nextCorners = guideCornersFromView();
+        if (fromViewfinder && guideEnabled) nextCorners = guideCornersFromView(captureSnap);
         if (detectEnabled) {
             const found = detectDocumentCorners(canvas);
             if (found) nextCorners = found;
@@ -856,10 +889,11 @@
         shutter.disabled = true;
         try {
             syncGuideLayout();
+            captureSnap = snapshotCaptureView();
             let canvas = null;
             for (let attempt = 0; attempt < 4; attempt += 1) {
                 await waitForVideoFrame();
-                canvas = captureOrientedFrame();
+                canvas = captureOrientedFrame(captureSnap);
                 if (!canvasLooksBlank(canvas)) break;
                 await sleep(70);
             }

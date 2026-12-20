@@ -1514,7 +1514,7 @@ body.camera-session .capture-shell {
 #capture-review-img {
     position: absolute;
     inset: 0;
-    object-fit: contain;
+    object-fit: fill;
 }
 .capture-denied {
     position: absolute;
