@@ -214,6 +214,30 @@ def set_scratch_drive_name(name: str) -> str:
     return canonical
 
 
+def ensure_scratch_drive(name: str) -> str:
+    """Add ``name`` to the scratch drives without changing the selected drive.
+
+    Camera ingest uses this so photographing pages does not switch Scratch.
+    An invalid name leaves the list unchanged and returns the current selection.
+    """
+    text = normalize_drive_name(name)
+    if not text:
+        return get_scratch_drive_name()
+    names = get_scratch_drives()
+    for existing in names:
+        if existing.lower() == text.lower():
+            cfg = load_config()
+            if not isinstance(cfg.get("scratch_drives"), list):
+                update_config(
+                    scratch_drives=names,
+                    scratch_drive_name=get_scratch_drive_name(),
+                )
+            return existing
+    names.append(text)
+    update_config(scratch_drives=names, scratch_drive_name=get_scratch_drive_name())
+    return text
+
+
 def remove_scratch_drive(name: str) -> list[str]:
     """Drop a name from the list. The last remaining drive is kept."""
     text = normalize_drive_name(name)

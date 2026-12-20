@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    {% include "_theme_boot.html" %}
+    <title>{{ album }} · Camera · StorageInsights</title>
+    <link rel="stylesheet" href="/static/app.css?v={{ asset_v['app.css'] }}">
+    <script defer src="/static/theme.js?v={{ asset_v['theme.js'] }}"></script>
+    <script defer src="/static/camera.js?v={{ asset_v['camera.js'] }}"></script>
+</head>
+<body class="camera-session">
+    <div class="capture-shell" id="capture-root"
+         data-album="{{ album }}"
+         data-drive="{{ camera_drive }}"
+         data-next-page="{{ next_page }}"
+         data-search-url="{{ search_url }}"
+         data-https-url="{{ https_url }}">
+        <div class="capture-chrome">
+            <p class="capture-title">
+                <a href="/camera">Camera</a>
+                <span aria-hidden="true">·</span>
+                {{ album }}
+            </p>
+            <div class="capture-chrome-actions">
+                <label class="capture-check">
+                    <input type="checkbox" id="capture-detect" checked>
+                    Auto edge detect
+                </label>
+                <button type="button" class="secondary" id="capture-guide-toggle" aria-pressed="true">Hide frame</button>
+            </div>
+        </div>
+
+        <p class="warn capture-banner" id="capture-http-warn" hidden>
+            Live camera needs HTTPS. Open
+            <a id="capture-https-link" href="{{ https_url }}">the HTTPS Camera page</a>
+            after this phone trusts the local certificate.
+            <a href="/camera/ca.crt">Download the certificate</a>.
+        </p>
+        <p class="warn capture-banner" id="capture-idb-warn" hidden>
+            This browser cannot keep shots on the phone. Each Keep waits until the page is uploaded.
+        </p>
+
+        <div class="capture-stage" id="capture-stage">
+            <video id="capture-video" playsinline muted autoplay class="capture-hidden"></video>
+            <div class="capture-guide capture-hidden" id="capture-guide"></div>
+
+            <div id="capture-review-wrap" class="capture-hidden">
+                <img id="capture-review-img" alt="Captured page">
+                <svg class="capture-quad" id="capture-quad" viewBox="0 0 100 100" preserveAspectRatio="none">
+                    <polygon id="capture-quad-poly" points="10,8 90,8 90,92 10,92"
+                             fill="rgba(47,93,80,0.18)" stroke="#fff" stroke-width="0.6"/>
+                </svg>
+                <div class="capture-corner" data-corner="0" style="left:10%;top:8%;"></div>
+                <div class="capture-corner" data-corner="1" style="left:90%;top:8%;"></div>
+                <div class="capture-corner" data-corner="2" style="left:90%;top:92%;"></div>
+                <div class="capture-corner" data-corner="3" style="left:10%;top:92%;"></div>
+            </div>
+
+            <div class="capture-denied capture-hidden" id="capture-denied">
+                <p>Camera access was blocked, or this page is not HTTPS.</p>
+                <p>
+                    <label class="button">
+                        Choose photos
+                        <input id="capture-library" type="file" accept="image/*" multiple class="sr-only">
+                    </label>
+                </p>
+            </div>
+        </div>
+
+        <div class="capture-toolbar" id="capture-live-toolbar">
+            <a class="button secondary" href="/camera">Albums</a>
+            <button type="button" class="capture-shutter" id="capture-shutter" aria-label="Take photo" disabled></button>
+            <button type="button" id="capture-done" disabled>Done</button>
+        </div>
+
+        <div class="capture-toolbar capture-hidden" id="capture-review-toolbar">
+            <button type="button" class="secondary" id="capture-retake">Retake</button>
+            <button type="button" class="secondary" id="capture-full-frame">Full frame</button>
+            <button type="button" id="capture-keep">Keep</button>
+        </div>
+
+        <div class="capture-chrome capture-status-row">
+            <span id="capture-status">Starting camera…</span>
+            <span id="capture-count">0 saved</span>
+        </div>
+        <div class="capture-filmstrip" id="capture-filmstrip" aria-label="Saved pages"></div>
+        <canvas id="capture-work" class="capture-hidden"></canvas>
+    </div>
+</body>
+</html>

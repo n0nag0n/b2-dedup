@@ -1343,3 +1343,186 @@ body.picking .wrap {
     }
     .settings-split { grid-template-columns: 1fr; }
 }
+
+.camera-start { margin: 1rem 0 1.5rem; }
+
+body.camera-session {
+    margin: 0;
+    background: #111;
+    color: #f3efe6;
+}
+body.camera-session .capture-shell {
+    display: flex;
+    flex-direction: column;
+    height: var(--capture-fit, 100svh);
+    max-height: var(--capture-fit, 100svh);
+    padding: max(0.4rem, env(safe-area-inset-top)) max(0.6rem, env(safe-area-inset-right)) max(0.4rem, env(safe-area-inset-bottom)) max(0.6rem, env(safe-area-inset-left));
+    box-sizing: border-box;
+}
+.capture-chrome {
+    flex: 0 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.4rem 0.75rem;
+    align-items: center;
+}
+.capture-title { margin: 0; font-weight: 700; }
+.capture-title a { color: inherit; }
+.capture-chrome-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: center;
+}
+.capture-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: var(--tap);
+    font-size: 0.92rem;
+}
+.capture-check input { width: auto; }
+.capture-banner { margin: 0.35rem 0; }
+.capture-stage {
+    position: relative;
+    background: #111;
+    border-radius: 12px;
+    overflow: hidden;
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+}
+.capture-stage video,
+.capture-stage img.capture-review,
+#capture-review-img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    background: #111;
+}
+#capture-video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.capture-guide {
+    pointer-events: none;
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    aspect-ratio: 8.5 / 11;
+    height: 84%;
+    width: auto;
+    max-width: 80%;
+    max-height: 84%;
+    border: 2px solid rgba(255, 255, 255, 0.9);
+    border-radius: 4px;
+    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.35);
+    z-index: 1;
+    box-sizing: border-box;
+}
+.capture-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    justify-content: center;
+    align-items: center;
+    margin-top: 0.5rem;
+    flex: 0 0 auto;
+}
+.capture-shutter {
+    width: 3.6rem;
+    height: 3.6rem;
+    border-radius: 50%;
+    border: 4px solid #fff;
+    background: var(--accent);
+    box-shadow: 0 0 0 3px rgba(47, 93, 80, 0.35);
+    padding: 0;
+}
+.capture-shutter:disabled { opacity: 0.5; }
+.capture-filmstrip {
+    display: flex;
+    gap: 0.45rem;
+    overflow-x: auto;
+    padding: 0.35rem 0 0;
+    min-height: 3.2rem;
+    flex: 0 0 auto;
+}
+.capture-filmstrip img {
+    height: 3rem;
+    width: auto;
+    border-radius: 0.35rem;
+    border: 1px solid #3c362e;
+}
+.capture-filmstrip img.is-pending { opacity: 0.55; }
+.capture-corner {
+    position: absolute;
+    width: 28px;
+    height: 28px;
+    margin: -14px 0 0 -14px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 3px solid #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+    touch-action: none;
+    z-index: 3;
+}
+.capture-quad {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 2;
+}
+.capture-hidden { display: none !important; }
+#capture-review-wrap { position: absolute; inset: 0; z-index: 4; }
+#capture-review-img {
+    position: absolute;
+    inset: 0;
+}
+.capture-denied {
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 1rem;
+    text-align: center;
+    background: rgba(17, 17, 17, 0.82);
+    color: #fff;
+}
+.capture-denied label.button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--tap);
+    padding: 0.45rem 0.9rem;
+    cursor: pointer;
+    background: var(--accent);
+    color: var(--accent-ink);
+    border-radius: var(--radius);
+}
+.capture-status-row {
+    margin-top: 0.35rem;
+    color: #cfc8bb;
+    font-size: 0.9rem;
+}
+.capture-done {
+    padding: 1.5rem 0.5rem;
+    color: var(--ink);
+}
+body.camera-session .capture-done { color: #f3efe6; }
+.capture-done .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+#capture-status.error { color: #f0a3a3; }

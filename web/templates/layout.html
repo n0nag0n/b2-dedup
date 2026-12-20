@@ -29,6 +29,7 @@
                 <a href="/search" {% if request.url.path.startswith('/search') %}aria-current="page"{% endif %}>Search</a>
                 <a href="/ingest" {% if request.url.path.startswith('/ingest') %}aria-current="page"{% endif %}>Ingest</a>
                 <a href="/scratch" {% if request.url.path.startswith('/scratch') %}aria-current="page"{% endif %}>Scratch</a>
+                <a href="/camera" {% if request.url.path.startswith('/camera') %}aria-current="page"{% endif %}>Camera</a>
                 <a href="/restore-set" {% if request.url.path.startswith('/restore') %}aria-current="page"{% endif %}>
                     Restore set{% if restore_count|default(0) %} ({{ restore_count }}){% endif %}
                 </a>

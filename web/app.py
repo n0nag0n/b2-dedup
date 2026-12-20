@@ -46,7 +46,7 @@ def create_app() -> FastAPI:
         if not password_required():
             return await call_next(request)
         path = request.url.path
-        if path.startswith("/static/") or path == LOGIN_PATH:
+        if path.startswith("/static/") or path == LOGIN_PATH or path == "/camera/ca.crt":
             return await call_next(request)
         if request.session.get("authed"):
             return await call_next(request)

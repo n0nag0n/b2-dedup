@@ -1,0 +1,58 @@
+{% extends "layout.html" %}
+{% block title %}Camera · StorageInsights{% endblock %}
+{% block content %}
+<h1>Camera</h1>
+<p class="lede">
+    Photograph journals, letters, or old pictures on your phone. Each album is a
+    folder on the {{ camera_drive }} drive. Pages upload as you keep them, then
+    ingest like any other Scratch batch.
+</p>
+
+<p class="warn" id="camera-http-warn" hidden>
+    Live camera needs HTTPS. Open
+    <a href="{{ https_url }}">{{ https_url }}</a>
+    after the phone trusts this computer’s local certificate.
+    <a href="/camera/ca.crt">Download the certificate</a>.
+</p>
+<noscript>
+    <p class="warn">Photographing pages needs JavaScript.</p>
+</noscript>
+
+{% if not bucket %}
+<p class="warn" role="status">
+    No B2 bucket is set yet. You can still photograph pages, but ingest uses
+    the bucket from <a href="/settings#connection">Settings</a>.
+</p>
+{% endif %}
+
+<form method="post" action="/camera/start" class="scratch-add camera-start">
+    <label>New album
+        <input name="album" type="text" required maxlength="255" placeholder="Grandma journals 1962" autocomplete="off">
+    </label>
+    <button type="submit">Start photographing</button>
+</form>
+
+<section>
+    <h2 class="section-title">Albums already in {{ camera_drive }}</h2>
+    {% if albums %}
+    <ul class="folder-list">
+        {% for album in albums %}
+        <li>
+            <a href="/camera/session?album={{ album.name | urlencode }}">{{ album.name }}</a>
+            <span class="muted">next page {{ "%04d"|format(album.next_page) }}</span>
+            ·
+            <a href="/search?drive={{ camera_drive | urlencode }}&amp;path={{ album.path | urlencode }}">Open in Search</a>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">No albums yet. Name one above to start.</p>
+    {% endif %}
+</section>
+<script>
+(function () {
+    var warn = document.getElementById("camera-http-warn");
+    if (warn && !window.isSecureContext) warn.hidden = false;
+})();
+</script>
+{% endblock %}

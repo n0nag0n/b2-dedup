@@ -3,6 +3,7 @@ from fastapi import APIRouter
 
 from web.routes import (
     browse,
+    camera,
     downloads,
     files,
     ingest,
@@ -25,5 +26,6 @@ router.include_router(relocate.router)
 router.include_router(restore.router)
 router.include_router(ingest.router)
 router.include_router(scratch.router)
+router.include_router(camera.router)
 router.include_router(jobs.router)
 router.include_router(settings.router)

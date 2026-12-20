@@ -203,7 +203,7 @@ Checks that catalog originals still exist on B2. Sample mode (default) probes a 
 python b2_dedup.py serve [--port PORT]
 ```
 
-Opens StorageInsights at `http://localhost:8501` (or the given port). Home shows every drive, catalog totals, catalog-backup health, and the last B2 verify. Search is global. **Ingest** (`/ingest`) lists plugged-in disks, previews junk skips and already-tracked files, then starts a job. **Scratch** (`/scratch`) accepts files or folders dragged into the browser and ingests them as the `Scratch` drive, reusing the same dedup and junk rules. The waiting area is `data/scratch/` unless another folder is chosen; a chosen folder's name is the default path inside the drive (`asus-backup` is stored as `Scratch/asus-backup/…`). Staged copies are removed after a successful ingest. From a drive in Search, or from a file page, a move updates the catalog path and the object in B2. **Settings** (`/settings`) holds the bucket, restore destination, extra ingest folders, Scratch drive name, catalog backup/restore, and the verify job. Job logs live at `/jobs`.
+Opens StorageInsights at `http://localhost:8501` (or the given port). Home shows every drive, catalog totals, catalog-backup health, and the last B2 verify. Search is global. **Ingest** (`/ingest`) lists plugged-in disks, previews junk skips and already-tracked files, then starts a job. **Scratch** (`/scratch`) accepts files or folders dragged into the browser and ingests them as the `Scratch` drive, reusing the same dedup and junk rules. **Camera** (`/camera`) photographs album pages on a phone and ingests them as the `Camera` drive. Live camera needs HTTPS. The waiting area is `data/scratch/` unless another folder is chosen; a chosen folder's name is the default path inside the drive (`asus-backup` is stored as `Scratch/asus-backup/…`). Staged copies are removed after a successful ingest. From a drive in Search, or from a file page, a move updates the catalog path and the object in B2. **Settings** (`/settings`) holds the bucket, restore destination, extra ingest folders, Scratch drive name, catalog backup/restore, and the verify job. Job logs live at `/jobs`.
 
 ### Scratch uploads and the request size limit
 
@@ -222,6 +222,12 @@ proxy_send_timeout 180s;
 Caddy, inside the site block: `request_body max_size 256MB`. Apache: `LimitRequestBody 268435456`.
 
 If the proxy allows less than 248 MB, the browser retries that file in smaller pieces, down to 256 KB. A piece that still will not go through is skipped, and the folder continues. Raising the proxy past 256 MB does not help. Larger files are already split. A short proxy read timeout can cut off a large piece the same way a small body limit does. 180 seconds is enough on a home network.
+
+### Camera capture and HTTPS
+
+Phone browsers only open the live camera on HTTPS (`getUserMedia`). On a home LAN that can be a local CA from mkcert for `b2-dedup.home`. Trust that CA on the phone, then open `https://b2-dedup.home/camera`. The CA file is served at `/camera/ca.crt` when `data/camera-ca.crt` is present. HTTP can stay up for Search and Scratch.
+
+On this home server, Tailscale already uses port 443 on the tailscale address, so nginx HTTPS listens on the LAN address only (`192.168.68.136:443`). Download the CA from `http://b2-dedup.home/camera/ca.crt`, install it on the phone, and on iPhone turn on full trust under Certificate Trust Settings.
 
 Downloading does not need a restore folder or a local copy of the vault:
 

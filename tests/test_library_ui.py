@@ -54,6 +54,8 @@ def test_nav_is_search_without_library_or_browse():
     home = client.get("/")
     assert home.status_code == 200
     assert 'href="/search"' in home.text
+    assert 'href="/camera"' in home.text
+    assert ">Camera</a>" in home.text
     assert 'href="/search?view=moments"' in home.text
     assert 'href="/library"' not in home.text
     assert 'href="/browse' not in home.text
