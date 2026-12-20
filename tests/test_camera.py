@@ -148,6 +148,7 @@ def test_camera_session_requires_album(tmp_path, monkeypatch):
     assert session.status_code == 200
     assert 'id="capture-shutter"' in session.text
     assert 'id="capture-detect"' in session.text
+    assert 'id="capture-skew"' in session.text
     assert "Letters 1980" in session.text
     assert "/static/camera.js" in session.text
 

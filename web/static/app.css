@@ -1462,6 +1462,7 @@ body.camera-session .capture-shell {
     align-items: center;
     margin-top: 0.5rem;
     flex: 0 0 auto;
+    min-height: 3.6rem;
 }
 .capture-shutter {
     width: 3.6rem;
@@ -1513,6 +1514,7 @@ body.camera-session .capture-shell {
 #capture-review-img {
     position: absolute;
     inset: 0;
+    object-fit: contain;
 }
 .capture-denied {
     position: absolute;
@@ -1542,6 +1544,12 @@ body.camera-session .capture-shell {
     margin-top: 0.35rem;
     color: #cfc8bb;
     font-size: 0.9rem;
+    min-height: 2.7rem;
+    align-items: flex-start;
+}
+#capture-status {
+    flex: 1 1 auto;
+    min-width: 0;
 }
 .capture-done {
     padding: 1.5rem 0.5rem;

@@ -26,6 +26,7 @@
     const countEl = document.getElementById("capture-count");
     const filmstrip = document.getElementById("capture-filmstrip");
     const detectBox = document.getElementById("capture-detect");
+    const skewBox = document.getElementById("capture-skew");
     const guideToggle = document.getElementById("capture-guide-toggle");
     const libraryInput = document.getElementById("capture-library");
     const httpWarn = document.getElementById("capture-http-warn");
@@ -34,6 +35,7 @@
 
     const DETECT_KEY = "storageinsights.camera.detect";
     const GUIDE_KEY = "storageinsights.camera.guide";
+    const SKEW_KEY = "storageinsights.camera.skew";
     const BATCH_KEY = "storageinsights.camera.batch." + album;
     const DOC_ASPECT = 8.5 / 11;
     const GUIDE_PAD_X = 0.10;
@@ -44,6 +46,7 @@
     let stream = null;
     let guideEnabled = true;
     let detectEnabled = true;
+    let skewEnabled = false;
     let batchId = "";
     let nextPage = Number(root.dataset.nextPage) || 1;
     let savedCount = 0;
@@ -54,6 +57,11 @@
     let dbPromise = null;
     let GUIDE = { x0: 0.10, y0: 0.08, x1: 0.90, y1: 0.92 };
     let cornerFrac = guideCorners();
+    let reviewUrl = "";
+    let reviewBox = { left: 0, top: 0, width: 1, height: 1 };
+    let capturing = false;
+    let startingCamera = false;
+    let recoveringLive = false;
     const uploadQueue = [];
     let uploadsActive = 0;
     const thumbUrls = [];
@@ -103,6 +111,44 @@
             { x: 1, y: 0 },
             { x: 1, y: 1 },
             { x: 0, y: 1 },
+        ];
+    }
+
+    function clampFrac(v, lo, hi) {
+        return Math.min(hi, Math.max(lo, v));
+    }
+
+    function axisAlignedCorners(list) {
+        const xs = list.map(function (c) { return c.x; });
+        const ys = list.map(function (c) { return c.y; });
+        const x0 = clampFrac(Math.min.apply(null, xs), 0.01, 0.95);
+        const y0 = clampFrac(Math.min.apply(null, ys), 0.01, 0.95);
+        const x1 = clampFrac(Math.max.apply(null, xs), x0 + 0.04, 0.99);
+        const y1 = clampFrac(Math.max.apply(null, ys), y0 + 0.04, 0.99);
+        return [
+            { x: x0, y: y0 },
+            { x: x1, y: y0 },
+            { x: x1, y: y1 },
+            { x: x0, y: y1 },
+        ];
+    }
+
+    function guideCornersFromView() {
+        if (!guide || guide.classList.contains("capture-hidden")) return guideCorners();
+        const view = video.getBoundingClientRect();
+        const box = guide.getBoundingClientRect();
+        if (view.width < 2 || view.height < 2 || box.width < 2 || box.height < 2) {
+            return guideCorners();
+        }
+        const x0 = clampFrac((box.left - view.left) / view.width, 0.01, 0.99);
+        const y0 = clampFrac((box.top - view.top) / view.height, 0.01, 0.99);
+        const x1 = clampFrac((box.right - view.left) / view.width, 0.01, 0.99);
+        const y1 = clampFrac((box.bottom - view.top) / view.height, 0.01, 0.99);
+        return [
+            { x: x0, y: y0 },
+            { x: x1, y: y0 },
+            { x: x1, y: y1 },
+            { x: x0, y: y1 },
         ];
     }
 
@@ -182,17 +228,19 @@
         syncGuideLayout();
     }
 
-    function stageAspect() {
+    function viewAspect() {
+        const rect = video.getBoundingClientRect();
+        if (rect.width > 1 && rect.height > 1) return rect.width / rect.height;
         const w = stage ? stage.clientWidth : 0;
         const h = stage ? stage.clientHeight : 0;
         if (w > 0 && h > 0) return w / h;
         return screenIsPortrait() ? 3 / 4 : 4 / 3;
     }
 
-    function captureOrientedFrame() {
+    function coverSourceRect() {
         const vw = video.videoWidth;
         const vh = video.videoHeight;
-        const aspect = stageAspect();
+        const aspect = viewAspect();
         const videoAspect = vw / vh;
         let sx = 0;
         let sy = 0;
@@ -207,20 +255,104 @@
             sh = vw / aspect;
             sy = (vh - sh) / 2;
         }
+        sx = Math.max(0, Math.min(vw - 2, Math.round(sx)));
+        sy = Math.max(0, Math.min(vh - 2, Math.round(sy)));
+        sw = Math.max(2, Math.min(vw - sx, Math.round(sw)));
+        sh = Math.max(2, Math.min(vh - sy, Math.round(sh)));
+        return { sx: sx, sy: sy, sw: sw, sh: sh };
+    }
+
+    function captureOrientedFrame() {
+        const src = coverSourceRect();
         const canvas = document.createElement("canvas");
-        canvas.width = Math.max(2, Math.round(sw));
-        canvas.height = Math.max(2, Math.round(sh));
-        canvas.getContext("2d").drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+        canvas.width = src.sw;
+        canvas.height = src.sh;
+        const ctx = canvas.getContext("2d");
+        // Safari sometimes paints a black frame on the first drawImage from video.
+        ctx.drawImage(video, src.sx, src.sy, src.sw, src.sh, 0, 0, canvas.width, canvas.height);
+        ctx.drawImage(video, src.sx, src.sy, src.sw, src.sh, 0, 0, canvas.width, canvas.height);
         return canvas;
     }
 
+    function sampleLooksBlank(data) {
+        return data[0] + data[1] + data[2] < 12;
+    }
+
+    function canvasLooksBlank(canvas) {
+        if (!canvas || canvas.width < 2 || canvas.height < 2) return true;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        if (!ctx) return true;
+        const w = canvas.width;
+        const h = canvas.height;
+        const spots = [
+            [0.5, 0.5],
+            [0.25, 0.25],
+            [0.75, 0.25],
+            [0.25, 0.75],
+            [0.75, 0.75],
+        ];
+        for (let i = 0; i < spots.length; i += 1) {
+            const x = Math.min(w - 1, Math.max(0, Math.floor(w * spots[i][0])));
+            const y = Math.min(h - 1, Math.max(0, Math.floor(h * spots[i][1])));
+            if (!sampleLooksBlank(ctx.getImageData(x, y, 1, 1).data)) return false;
+        }
+        return true;
+    }
+
+    function waitForVideoFrame() {
+        return new Promise(function (resolve) {
+            let done = false;
+            function finish() {
+                if (done) return;
+                done = true;
+                resolve();
+            }
+            if (typeof video.requestVideoFrameCallback === "function") {
+                video.requestVideoFrameCallback(function () { finish(); });
+            } else {
+                window.requestAnimationFrame(function () {
+                    window.requestAnimationFrame(finish);
+                });
+            }
+            window.setTimeout(finish, 180);
+        });
+    }
+
     function resumeLiveVideo() {
+        if (stream && video.srcObject !== stream) video.srcObject = stream;
         if (!video.srcObject) return;
         if (video.paused) video.play().catch(function () {});
+        else video.play().catch(function () {});
         video.style.transform = "translateZ(0)";
         window.requestAnimationFrame(function () {
             video.style.transform = "";
         });
+    }
+
+    async function ensureLivePicture(forceReattach) {
+        resumeLiveVideo();
+        if (startingCamera || recoveringLive || !stream) return;
+        recoveringLive = true;
+        try {
+            const stuck = forceReattach || video.paused || video.readyState < 2 || !video.videoWidth;
+            if (!stuck) return;
+            video.srcObject = null;
+            video.srcObject = stream;
+            try { await video.play(); } catch (err) {}
+            await waitForVideoFrame();
+            if (!video.paused && video.readyState >= 2 && video.videoWidth) return;
+            await startCamera();
+        } finally {
+            recoveringLive = false;
+        }
+    }
+
+    function clearReviewImage() {
+        if (reviewUrl) {
+            URL.revokeObjectURL(reviewUrl);
+            reviewUrl = "";
+        }
+        reviewImg.removeAttribute("src");
     }
 
     function showLive() {
@@ -229,8 +361,8 @@
         liveToolbar.classList.remove("capture-hidden");
         if (stream) video.classList.remove("capture-hidden");
         showGuideIfLive();
-        resumeLiveVideo();
         syncCaptureFit();
+        ensureLivePicture(true);
     }
 
     function showReview() {
@@ -240,14 +372,42 @@
         reviewToolbar.classList.remove("capture-hidden");
     }
 
+    function syncReviewLayout() {
+        if (!reviewWrap || reviewWrap.classList.contains("capture-hidden")) return;
+        const wrap = reviewWrap.getBoundingClientRect();
+        const iw = reviewImg.naturalWidth || (rawCanvas && rawCanvas.width) || 0;
+        const ih = reviewImg.naturalHeight || (rawCanvas && rawCanvas.height) || 0;
+        if (wrap.width < 2 || wrap.height < 2 || iw < 2 || ih < 2) {
+            reviewBox = { left: 0, top: 0, width: wrap.width || 1, height: wrap.height || 1 };
+            syncCornersUi();
+            return;
+        }
+        const scale = Math.min(wrap.width / iw, wrap.height / ih);
+        const dw = iw * scale;
+        const dh = ih * scale;
+        reviewBox = {
+            left: (wrap.width - dw) / 2,
+            top: (wrap.height - dh) / 2,
+            width: dw,
+            height: dh,
+        };
+        syncCornersUi();
+    }
+
     function syncCornersUi() {
+        const wrap = reviewWrap ? reviewWrap.getBoundingClientRect() : { width: 1, height: 1 };
+        const box = reviewBox.width > 1 ? reviewBox : { left: 0, top: 0, width: wrap.width || 1, height: wrap.height || 1 };
         corners.forEach(function (el, i) {
             const c = cornerFrac[i];
-            el.style.left = (c.x * 100) + "%";
-            el.style.top = (c.y * 100) + "%";
+            el.style.left = (box.left + c.x * box.width) + "px";
+            el.style.top = (box.top + c.y * box.height) + "px";
         });
+        const ww = wrap.width || 1;
+        const wh = wrap.height || 1;
         quadPoly.setAttribute("points", cornerFrac.map(function (c) {
-            return (c.x * 100) + "," + (c.y * 100);
+            const x = ((box.left + c.x * box.width) / ww) * 100;
+            const y = ((box.top + c.y * box.height) / wh) * 100;
+            return x + "," + y;
         }).join(" "));
     }
 
@@ -263,7 +423,12 @@
             setStatus("Camera is not supported in this browser.");
             return;
         }
+        startingCamera = true;
         try {
+            if (stream) {
+                stream.getTracks().forEach(function (track) { track.stop(); });
+                stream = null;
+            }
             stream = await navigator.mediaDevices.getUserMedia({
                 audio: false,
                 video: {
@@ -285,6 +450,8 @@
             guide.classList.add("capture-hidden");
             shutter.disabled = true;
             setStatus("Camera permission denied. You can still choose photos.");
+        } finally {
+            startingCamera = false;
         }
     }
 
@@ -651,26 +818,63 @@
         setCount();
     }
 
-    function takeShotFromCanvas(canvas) {
+    async function showCapturedCanvas(canvas, fromViewfinder) {
         rawCanvas = canvas;
-        syncGuideLayout();
-        let nextCorners = guideEnabled ? guideCorners() : fullCorners();
+        let nextCorners = fullCorners();
+        if (fromViewfinder && guideEnabled) nextCorners = guideCornersFromView();
         if (detectEnabled) {
             const found = detectDocumentCorners(canvas);
             if (found) nextCorners = found;
         }
+        if (!skewEnabled) nextCorners = axisAlignedCorners(nextCorners);
         cornerFrac = nextCorners;
-        syncCornersUi();
-        reviewImg.src = canvas.toDataURL("image/jpeg", 0.82);
+        const blob = await canvasToBlob(canvas, 0.86);
+        if (reviewUrl) URL.revokeObjectURL(reviewUrl);
+        reviewUrl = URL.createObjectURL(blob);
+        reviewImg.src = reviewUrl;
         showReview();
-        setStatus(detectEnabled
-            ? "Check the crop, drag corners if needed, then Keep."
-            : "Crop follows the frame. Drag corners if needed, then Keep.");
+        try {
+            if (reviewImg.decode) await reviewImg.decode();
+        } catch (err) {}
+        if (!reviewImg.naturalWidth) {
+            await new Promise(function (resolve) {
+                reviewImg.onload = function () { resolve(); };
+                reviewImg.onerror = function () { resolve(); };
+            });
+        }
+        syncReviewLayout();
+        setStatus(skewEnabled ? "Drag corners, then Keep." : "Adjust the box, then Keep.");
     }
 
-    function takeShot() {
-        if (!video.videoWidth) return;
-        takeShotFromCanvas(captureOrientedFrame());
+    async function takeShotFromCanvas(canvas, fromViewfinder) {
+        await showCapturedCanvas(canvas, Boolean(fromViewfinder));
+    }
+
+    async function takeShot() {
+        if (capturing || !video.videoWidth || video.readyState < 2) return;
+        capturing = true;
+        shutter.disabled = true;
+        try {
+            syncGuideLayout();
+            let canvas = null;
+            for (let attempt = 0; attempt < 4; attempt += 1) {
+                await waitForVideoFrame();
+                canvas = captureOrientedFrame();
+                if (!canvasLooksBlank(canvas)) break;
+                await sleep(70);
+            }
+            if (!canvas || canvasLooksBlank(canvas)) {
+                setStatus("The camera frame was blank. Tap the shutter again.", true);
+                await ensureLivePicture(true);
+                return;
+            }
+            await takeShotFromCanvas(canvas, true);
+        } catch (err) {
+            setStatus(err.message || "Could not take that picture.", true);
+        } finally {
+            capturing = false;
+            shutter.disabled = !stream;
+        }
     }
 
     async function keepShot(useFullFrame) {
@@ -793,10 +997,41 @@
     let dragIdx = -1;
     function pointerToFrac(ev) {
         const rect = reviewWrap.getBoundingClientRect();
+        const box = reviewBox.width > 1 ? reviewBox : { left: 0, top: 0, width: rect.width, height: rect.height };
         return {
-            x: Math.min(0.99, Math.max(0.01, (ev.clientX - rect.left) / rect.width)),
-            y: Math.min(0.99, Math.max(0.01, (ev.clientY - rect.top) / rect.height)),
+            x: clampFrac((ev.clientX - rect.left - box.left) / box.width, 0.01, 0.99),
+            y: clampFrac((ev.clientY - rect.top - box.top) / box.height, 0.01, 0.99),
         };
+    }
+    function moveCorner(idx, pt) {
+        if (skewEnabled) {
+            cornerFrac[idx] = pt;
+            return;
+        }
+        const minSpan = 0.04;
+        const next = cornerFrac.map(function (c) { return { x: c.x, y: c.y }; });
+        if (idx === 0) {
+            next[0].x = Math.min(pt.x, next[1].x - minSpan);
+            next[0].y = Math.min(pt.y, next[3].y - minSpan);
+            next[1].y = next[0].y;
+            next[3].x = next[0].x;
+        } else if (idx === 1) {
+            next[1].x = Math.max(pt.x, next[0].x + minSpan);
+            next[1].y = Math.min(pt.y, next[2].y - minSpan);
+            next[0].y = next[1].y;
+            next[2].x = next[1].x;
+        } else if (idx === 2) {
+            next[2].x = Math.max(pt.x, next[3].x + minSpan);
+            next[2].y = Math.max(pt.y, next[1].y + minSpan);
+            next[1].x = next[2].x;
+            next[3].y = next[2].y;
+        } else {
+            next[3].x = Math.min(pt.x, next[2].x - minSpan);
+            next[3].y = Math.max(pt.y, next[0].y + minSpan);
+            next[0].x = next[3].x;
+            next[2].y = next[3].y;
+        }
+        cornerFrac = axisAlignedCorners(next);
     }
     corners.forEach(function (el) {
         el.addEventListener("pointerdown", function (ev) {
@@ -806,7 +1041,7 @@
         });
         el.addEventListener("pointermove", function (ev) {
             if (dragIdx < 0) return;
-            cornerFrac[dragIdx] = pointerToFrac(ev);
+            moveCorner(dragIdx, pointerToFrac(ev));
             syncCornersUi();
         });
         el.addEventListener("pointerup", function () { dragIdx = -1; });
@@ -821,6 +1056,18 @@
             saveFlag(DETECT_KEY, detectEnabled);
         });
     }
+    if (skewBox) {
+        skewEnabled = loadFlag(SKEW_KEY, false);
+        skewBox.checked = skewEnabled;
+        skewBox.addEventListener("change", function () {
+            skewEnabled = skewBox.checked;
+            saveFlag(SKEW_KEY, skewEnabled);
+            if (!skewEnabled) {
+                cornerFrac = axisAlignedCorners(cornerFrac);
+                syncCornersUi();
+            }
+        });
+    }
     guideEnabled = loadFlag(GUIDE_KEY, true);
     syncGuideToggle();
     if (guideToggle) {
@@ -831,9 +1078,10 @@
             showGuideIfLive();
         });
     }
-    shutter.addEventListener("click", takeShot);
+    shutter.addEventListener("click", function () { takeShot(); });
     retakeBtn.addEventListener("click", function () {
         rawCanvas = null;
+        clearReviewImage();
         showLive();
         setStatus("Retake when ready.");
     });
@@ -853,7 +1101,7 @@
                 canvas.height = img.naturalHeight;
                 canvas.getContext("2d").drawImage(img, 0, 0);
                 URL.revokeObjectURL(img.src);
-                takeShotFromCanvas(canvas);
+                takeShotFromCanvas(canvas, false);
             };
             img.src = URL.createObjectURL(file);
         });
@@ -865,12 +1113,19 @@
             ev.returnValue = "";
         }
     });
-    window.addEventListener("pagehide", stopCamera);
-    window.addEventListener("resize", syncCaptureFit);
-    if (window.visualViewport) window.visualViewport.addEventListener("resize", syncCaptureFit);
+    window.addEventListener("pagehide", function () {
+        stopCamera();
+        clearReviewImage();
+    });
+    function onViewportChange() {
+        syncCaptureFit();
+        syncReviewLayout();
+    }
+    window.addEventListener("resize", onViewportChange);
+    if (window.visualViewport) window.visualViewport.addEventListener("resize", onViewportChange);
     if (video) video.addEventListener("loadedmetadata", syncCaptureFit);
     if (stage && window.ResizeObserver) {
-        new ResizeObserver(syncCaptureFit).observe(stage);
+        new ResizeObserver(onViewportChange).observe(stage);
     }
 
     if (httpsLink) httpsLink.href = httpsUrl;
