@@ -17,12 +17,14 @@ from core.bulk import (
     save_pick,
 )
 from core.catalog import (
+    PAGE_SIZES,
     choose_folder_layout,
     folder_composition,
     get_drive_names,
     get_file_types,
     list_folder_files,
     list_subdirs,
+    normalize_page_size,
     search_files,
 )
 from core.config import get_bucket_name
@@ -105,6 +107,7 @@ def search_page(
     folder: str = "",
     page: int = 1,
     fpage: int = 1,
+    per_page: str = "",
     seek: str = "",
 ):
     """One catalog page.
@@ -129,6 +132,7 @@ def search_page(
     if view == "moment" and not (title or day or folder):
         view = "moments"
     hide_hidden = hidden != "1"
+    page_size = normalize_page_size(per_page)
     if not drive and not q:
         path = ""
 
@@ -156,6 +160,7 @@ def search_page(
             file_type=file_type,
             hide_hidden=hide_hidden,
             page=page,
+            per_page=page_size,
         )
         if not year and day:
             year = day[:4]
@@ -193,6 +198,7 @@ def search_page(
             hide_hidden=hide_hidden,
             sort=sort,
             page=page,
+            per_page=page_size,
             folder_page=fpage,
         )
         _mark_in_set(request, results["files"])
@@ -230,6 +236,7 @@ def search_page(
             month=month,
             sort=sort,
             page=page,
+            per_page=page_size,
             media_only=media_only,
         )
         if media_only:
@@ -245,6 +252,7 @@ def search_page(
                     thumbs_missing += 1
         _mark_in_set(request, folder_files["files"])
 
+    size_keep = "" if page_size == 50 else str(page_size)
     filters = _kept_query(
         type=file_type,
         origin=origin,
@@ -253,6 +261,7 @@ def search_page(
         month=month,
         sort="" if sort == "path" else sort,
         hidden="" if hide_hidden else "1",
+        per_page=size_keep,
     )
     walk = _kept_query(
         type=file_type,
@@ -263,6 +272,7 @@ def search_page(
         sort="" if sort == "path" else sort,
         hidden="" if hide_hidden else "1",
         layout=layout,
+        per_page=size_keep,
     )
     if drive and mode == "folder":
         photos_href = _layout_href(drive, path, filters, "photos")
@@ -272,6 +282,7 @@ def search_page(
         drive=drive,
         q=q,
         hidden="" if hide_hidden else "1",
+        per_page=size_keep,
     )
     return templates.TemplateResponse(
         "search.html",
@@ -311,6 +322,8 @@ def search_page(
             folder=folder,
             walk=walk,
             moment_keep=moment_keep,
+            per_page=page_size,
+            page_sizes=PAGE_SIZES,
             drives=get_drive_names(),
             types=get_file_types(),
             month_choices=MONTHS,

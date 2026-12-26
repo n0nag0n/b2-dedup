@@ -9,10 +9,53 @@ from core.db import connect
 from core.junk import INGEST_SKIP_DIR_NAMES, SEARCH_HIDE_DIR_NAMES
 
 ROWS_PER_PAGE = 50
+PAGE_SIZES = (50, 100, 200)
 FOLDER_PAGE_SIZE = 40
 DIR_PAGE_SIZE = 200
 # Other paths disclosed on a grouped search row, besides the one shown.
 PLACE_PREVIEW = 12
+
+
+def normalize_page_size(raw) -> int:
+    """A Search page size the UI offers. Anything else falls back to 50."""
+    try:
+        size = int(raw)
+    except (TypeError, ValueError):
+        return ROWS_PER_PAGE
+    return size if size in PAGE_SIZES else ROWS_PER_PAGE
+
+
+def page_window(page: int, pages: int) -> list[int | None]:
+    """Page numbers to show, with None where a run of pages is skipped.
+
+    Always keeps the first and last page. Nearby pages stay visible so a
+    seven-page result can read as 1, 2, …, 4, 5, 6, 7.
+    """
+    try:
+        pages = max(1, int(pages or 1))
+        page = min(max(1, int(page or 1)), pages)
+    except (TypeError, ValueError):
+        return [1]
+    if pages <= 7:
+        return list(range(1, pages + 1))
+    chosen = {1, pages, page}
+    if page - 1 >= 1:
+        chosen.add(page - 1)
+    if page + 1 <= pages:
+        chosen.add(page + 1)
+    if page <= 3:
+        chosen.update(n for n in (2, 3, 4) if n <= pages)
+    if page >= pages - 2:
+        chosen.update(n for n in (pages - 1, pages - 2, pages - 3) if n >= 1)
+    window: list[int | None] = []
+    previous = 0
+    for number in sorted(chosen):
+        if previous and number > previous + 1:
+            window.append(None)
+        window.append(number)
+        previous = number
+    return window
+
 
 _DESC_SORTS = {"size_desc", "mtime_desc", "taken_desc"}
 
@@ -957,6 +1000,7 @@ def list_folder_files(
         "page": page,
         "pages": pages,
         "has_more": page < pages,
+        "per_page": per_page,
         "files": files,
     }
 

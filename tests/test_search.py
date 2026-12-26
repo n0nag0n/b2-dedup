@@ -1,6 +1,22 @@
 """Search SQL: FTS table name (not alias) and junk hiding."""
-from core.catalog import _name_matcher, fts_query, search_files
+from core.catalog import _name_matcher, fts_query, normalize_page_size, page_window, search_files
 from core.junk import is_search_hidden
+
+
+def test_page_window_keeps_first_last_and_nearby_pages():
+    assert page_window(1, 1) == [1]
+    assert page_window(4, 7) == [1, 2, 3, 4, 5, 6, 7]
+    assert page_window(5, 12) == [1, None, 4, 5, 6, None, 12]
+    assert page_window(1, 12) == [1, 2, 3, 4, None, 12]
+    assert page_window(12, 12) == [1, None, 9, 10, 11, 12]
+
+
+def test_normalize_page_size_accepts_only_offered_sizes():
+    assert normalize_page_size("") == 50
+    assert normalize_page_size("100") == 100
+    assert normalize_page_size(200) == 200
+    assert normalize_page_size("75") == 50
+    assert normalize_page_size("nope") == 50
 
 
 def test_fts_query_splits_filename_punctuation():
@@ -236,3 +252,57 @@ def test_search_drive_walk_matches_file_rows():
     assert 'href="/browse' not in html
     assert 'aria-label="Download"' in html or "No files in this folder." in html
     assert f"/search?drive={names[0]}" in html or "drive=" in html
+
+
+def test_search_pager_is_numbered_and_page_size_is_selectable(tmp_path, monkeypatch):
+    db_path = tmp_path / "b2_dedup.db"
+    monkeypatch.setattr("core.db.DB_PATH", db_path)
+    from core.db import connect, init_db
+    from core.ingest import insert_file_record
+
+    init_db()
+    meta = {
+        "mtime": "2026-11-01T21:10:00",
+        "ctime": None,
+        "atime": None,
+        "mime_type": "image/jpeg",
+        "file_type": "Image",
+    }
+    conn = connect()
+    try:
+        cur = conn.cursor()
+        for n in range(1, 351):
+            name = f"album/pager_{n:03d}.jpg"
+            insert_file_record(
+                cur, f"{n:064d}", 1024, "Scratch", name, f"Scratch/{name}", 1, meta,
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+    from fastapi.testclient import TestClient
+
+    from web.app import app
+
+    client = TestClient(app)
+    page = client.get("/search", params={"q": "pager", "page": 4})
+    assert page.status_code == 200
+    html = page.text
+    assert 'class="pager pager-top"' in html
+    assert html.find('class="pager pager-top"') < html.find('class="file-name"')
+    assert ">First</a>" in html
+    assert ">Last</a>" in html
+    assert 'aria-current="page">4</span>' in html
+    assert ">5</a>" in html
+    assert ">7</a>" in html
+    assert 'name="per_page"' in html
+    assert ">100</option>" in html
+    assert ">200</option>" in html
+    assert "/static/search.js?v=" in html
+
+    wide = client.get("/search", params={"q": "pager", "per_page": 100})
+    assert wide.status_code == 200
+    assert "pager_100.jpg" in wide.text
+    assert "pager_101.jpg" not in wide.text
+    assert 'name="per_page"' in wide.text
+    assert "100" in wide.text
