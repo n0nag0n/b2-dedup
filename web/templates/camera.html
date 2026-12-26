@@ -32,19 +32,50 @@
     <button type="submit">Start photographing</button>
 </form>
 
-<section>
-    <h2 class="section-title">Albums already in {{ camera_drive }}</h2>
-    {% if albums %}
-    <ul class="camera-album-list">
-        {% for album in albums %}
-        <li class="camera-album">
+{% if recent %}
+<section class="camera-recent">
+    <h2 class="section-title">Recent albums</h2>
+    <p class="hint">The albums changed most recently. Open the last one to keep photographing.</p>
+    <ul class="camera-album-list camera-recent-list">
+        {% for album in recent %}
+        <li class="camera-album camera-album-recent">
             <div class="camera-album-info">
                 <p class="camera-album-name">{{ album.name }}</p>
-                <p class="muted">Next photo is page {{ "%04d"|format(album.next_page) }}.</p>
+                <p class="muted">
+                    {{ album.file_label }}
+                    {% if album.changed_fmt %} · changed {{ album.changed_fmt }}{% endif %}
+                    · next photo is page {{ "%04d"|format(album.next_page) }}
+                </p>
             </div>
             <div class="camera-album-actions">
                 <a class="button" href="/camera/session?album={{ album.name | urlencode }}">Take more photos</a>
                 <a class="button secondary" href="/search?drive={{ camera_drive | urlencode }}&amp;path={{ album.path | urlencode }}">View photos</a>
+                <a class="button secondary" href="/camera/delete?album={{ album.name | urlencode }}">Delete album</a>
+            </div>
+        </li>
+        {% endfor %}
+    </ul>
+</section>
+{% endif %}
+
+<section>
+    <h2 class="section-title">Albums already in {{ camera_drive }}</h2>
+    {% if albums %}
+    <ul class="camera-album-list camera-album-compact">
+        {% for album in albums %}
+        <li class="camera-album camera-album-small">
+            <div class="camera-album-info">
+                <p class="camera-album-name">{{ album.name }}</p>
+                <p class="muted">
+                    {{ album.file_label }}
+                    {% if album.changed_fmt %} · {{ album.changed_fmt }}{% endif %}
+                    · page {{ "%04d"|format(album.next_page) }}
+                </p>
+            </div>
+            <div class="camera-album-actions">
+                <a class="button" href="/camera/session?album={{ album.name | urlencode }}">Take more photos</a>
+                <a class="button secondary" href="/search?drive={{ camera_drive | urlencode }}&amp;path={{ album.path | urlencode }}">View photos</a>
+                <a class="button secondary" href="/camera/delete?album={{ album.name | urlencode }}">Delete album</a>
             </div>
         </li>
         {% endfor %}

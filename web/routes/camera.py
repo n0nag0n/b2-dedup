@@ -16,12 +16,16 @@ from core.camera import (
     album_search_url,
     ca_cert_path,
     camera_drive_name,
+    delete_album,
+    get_album,
     list_albums,
     next_page_number,
     page_filename,
+    recent_albums,
     sanitize_album_name,
 )
 from core.config import get_bucket_name, get_workers
+from core.download import shared_manager
 from core.jobs import enqueue
 from core.scratch import ScratchError, batch_is_active, batch_stats
 from web.templating import page_vars, set_notice, templates
@@ -49,12 +53,14 @@ def _album_or_redirect(request: Request, raw: str):
 @router.get("/camera", response_class=HTMLResponse)
 def camera_page(request: Request):
     drive = camera_drive_name()
+    albums = list_albums()
     return templates.TemplateResponse(
         "camera.html",
         page_vars(
             request,
             camera_drive=drive,
-            albums=list_albums(),
+            albums=albums,
+            recent=recent_albums(albums),
             bucket=get_bucket_name(),
             https_url=_https_url(request),
             secure=request.url.scheme == "https",
@@ -128,6 +134,59 @@ def camera_ca_cert():
         media_type="application/x-x509-ca-cert",
         filename="storageinsights-camera-ca.crt",
     )
+
+
+@router.get("/camera/delete", response_class=HTMLResponse)
+def camera_delete_confirm(request: Request, album: str = ""):
+    name = _album_or_redirect(request, album)
+    if name is None:
+        return RedirectResponse("/camera", status_code=303)
+    found = get_album(name)
+    if found is None:
+        set_notice(request, "That album is not in the catalog.")
+        return RedirectResponse("/camera", status_code=303)
+    return templates.TemplateResponse(
+        "camera_delete.html",
+        page_vars(
+            request,
+            album=found,
+            camera_drive=camera_drive_name(),
+            bucket=get_bucket_name(),
+        ),
+    )
+
+
+@router.post("/camera/delete")
+def camera_delete(request: Request, album: str = Form("")):
+    name = _album_or_redirect(request, album)
+    if name is None:
+        return RedirectResponse("/camera", status_code=303)
+    bucket = get_bucket_name()
+    b2 = None
+    if bucket:
+        try:
+            b2 = shared_manager(bucket)
+        except Exception as exc:  # noqa: BLE001 - credentials / network
+            set_notice(request, f"Could not connect to B2: {exc}")
+            return RedirectResponse("/camera/delete?album=" + quote(name, safe=""), status_code=303)
+    try:
+        result = delete_album(name, b2=b2)
+    except ScratchError as exc:
+        set_notice(request, str(exc))
+        return RedirectResponse("/camera", status_code=303)
+    noun = "photo" if result["deleted"] == 1 else "photos"
+    message = f"Deleted album {name} ({result['deleted']:,} {noun})."
+    if result.get("kept_copies"):
+        kept = result["kept_copies"]
+        message += (
+            f" {kept:,} matching "
+            + ("copy stays" if kept == 1 else "copies stay")
+            + " on other paths."
+        )
+    if result.get("errors"):
+        message += " Some B2 objects could not be removed."
+    set_notice(request, message)
+    return RedirectResponse("/camera", status_code=303)
 
 
 @router.post("/camera/finish")

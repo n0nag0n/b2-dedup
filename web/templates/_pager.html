@@ -1,11 +1,49 @@
-{% if results and (results.page > 1 or results.has_more or results.pages > 1) %}
-<nav class="pager" aria-label="Pagination">
-    {% if results.page > 1 %}
-    <a href="{{ request.url.include_query_params(page=results.page - 1) }}">Previous</a>
+{% set pager_param = pager_param|default('page') %}
+{% set pager_label = pager_label|default('Pagination') %}
+{% set show_page_size = show_page_size|default(false) %}
+{% set pager_pages = results.pages or 1 %}
+{% set pager_page = results.page or 1 %}
+{% if results and (pager_pages > 1 or pager_page > 1 or results.has_more or (show_page_size and results.files)) %}
+<nav class="pager{% if pager_place %} pager-{{ pager_place }}{% endif %}" aria-label="{{ pager_label }}">
+    {% if pager_pages > 1 or pager_page > 1 or results.has_more %}
+    {% if pager_page > 1 %}
+    <a href="{{ request.url.include_query_params(**{pager_param: 1}) }}">First</a>
+    <a href="{{ request.url.include_query_params(**{pager_param: pager_page - 1}) }}">Previous</a>
     {% endif %}
-    <span>Page {{ results.page }}{% if results.pages and results.pages > 1 %} of {{ results.pages }}{% endif %}</span>
-    {% if results.has_more or (results.pages and results.page < results.pages) %}
-    <a href="{{ request.url.include_query_params(page=results.page + 1) }}">Next</a>
+    <ol class="pager-pages">
+        {% for item in page_window(pager_page, pager_pages) %}
+        <li>
+            {% if item is none %}
+            <span class="pager-gap" aria-hidden="true">…</span>
+            {% elif item == pager_page %}
+            <span aria-current="page">{{ item }}</span>
+            {% else %}
+            <a href="{{ request.url.include_query_params(**{pager_param: item}) }}">{{ item }}</a>
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ol>
+    {% if results.has_more or pager_page < pager_pages %}
+    <a href="{{ request.url.include_query_params(**{pager_param: pager_page + 1}) }}">Next</a>
+    <a href="{{ request.url.include_query_params(**{pager_param: pager_pages}) }}">Last</a>
+    {% endif %}
+    {% endif %}
+    {% if show_page_size %}
+    <form class="pager-size" method="get" action="/search">
+        {% for key, value in request.query_params.multi_items() %}
+        {% if key not in ['per_page', 'page'] %}
+        <input type="hidden" name="{{ key }}" value="{{ value }}">
+        {% endif %}
+        {% endfor %}
+        <label>Show
+            <select name="per_page" data-page-size>
+                {% for size in page_sizes %}
+                <option value="{{ size }}" {% if size == per_page %}selected{% endif %}>{{ size }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <noscript><button type="submit">Apply</button></noscript>
+    </form>
     {% endif %}
 </nav>
 {% endif %}

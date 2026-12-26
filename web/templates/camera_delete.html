@@ -1,0 +1,30 @@
+{% extends "layout.html" %}
+{% block title %}Delete {{ album.name }} · Camera · StorageInsights{% endblock %}
+{% block content %}
+<p class="crumbs">
+    <a href="/camera">Camera</a>
+    <span aria-hidden="true">·</span>
+    <span>Delete album</span>
+</p>
+<h1>Delete {{ album.name }}?</h1>
+<p class="lede">
+    This removes the album from {{ camera_drive }} and deletes its photographed
+    pages from the catalog{% if bucket %} and from B2{% endif %}.
+    {% if album.file_count == 1 %}
+    There is 1 photo in this album.
+    {% else %}
+    There are {{ album.file_count }} photos in this album.
+    {% endif %}
+    A copy stored under another path stays.
+</p>
+{% if not bucket %}
+<p class="warn">No B2 bucket is set. Uploaded pages cannot be removed from B2 until a bucket is set in Settings.</p>
+{% endif %}
+<form method="post" action="/camera/delete" class="danger-form">
+    <input type="hidden" name="album" value="{{ album.name }}">
+    <p class="actions">
+        <button type="submit">Delete album</button>
+        <a class="button secondary" href="/camera">Cancel</a>
+    </p>
+</form>
+{% endblock %}
